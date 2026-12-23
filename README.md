@@ -160,9 +160,30 @@ Response: **201 Created**
 
 | Status | When | Example body |
 |---|---|---|
-| **400** Bad Request | `validate()` fails: empty title or name, invalid email, or a status or priority that isn't allowed | `{"error": "Title cannot be empty"}` |
+Every error is returned as JSON in the form `{"error": "..."}`. Bad input never causes a server error.
+
+| Status | When | Example body |
+|---|---|---|
+| **400** Bad Request | Malformed JSON, an empty body, or a body that isn't a JSON object | `{"error": "Malformed JSON in request body."}` |
+| **400** Bad Request | A required field is missing or `null` (all missing fields are listed) | `{"error": "Missing required field(s): email, team"}` |
+| **400** Bad Request | A text field (`name`, `email`, `team`, `title`, `description`, `status`, `priority`) is not a string | `{"error": "'email' must be a string."}` |
+| **400** Bad Request | `id` or `reporter_id` (in the body or in `?id=`) is not a positive integer, e.g. `"abc"`, `1.5`, `true`, `0`, `-1` | `{"error": "'id' must be a positive integer."}` |
+| **400** Bad Request | A reporter or issue with that `id` already exists | `{"error": "Issue with id 1 already exists."}` |
+| **400** Bad Request | The issue's `reporter_id` doesn't match any reporter | `{"error": "Reporter with id 42 does not exist."}` |
+| **400** Bad Request | `validate()` fails: empty or blank title or name, invalid email, or a status or priority that isn't allowed (this includes `?status=` filters) | `{"error": "Title cannot be empty"}` |
 | **404** Not Found | No record with the given `?id=` | `{"error": "Issue not found"}` |
 | **405** Method Not Allowed | Any method other than GET or POST | `{"error": "Method not allowed"}` |
+| **500** Internal Server Error | `reporters.json` or `issues.json` on disk is not valid JSON. A missing or empty file is treated as an empty list. | `{"error": "Data file issues.json is corrupted."}` |
+
+Nothing is written to disk unless every check passes.
+
+How it works: the helpers in [`issues/views.py`](issues/views.py) (`parse_json_body`, `require_fields`, `require_strings`, `parse_id`, `load_records`) raise an `APIError`. The `@handle_api_errors` decorator on each endpoint turns that into the JSON response above.
+
+The tests in [`issues/tests.py`](issues/tests.py) cover every case and run on temporary copies of the data files:
+
+```bash
+python manage.py test issues
+```
 
 ---
 
